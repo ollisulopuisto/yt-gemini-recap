@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YouTube Gemini Recap — Settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="container">
+    <header>
+      <img src="../icons/icon48.png" alt="" width="36" height="36">
+      <div>
+        <h1>YouTube Gemini Recap</h1>
+        <p class="subtitle">Opens Gemini in a new tab with your prompt and the current YouTube video URL.</p>
+      </div>
+    </header>
+
+    <form id="settings-form">
+      <section class="card">
+        <label for="prompt-template" class="field-label">Prompt template</label>
+        <p class="hint">Use <code>{url}</code> where the video link should be placed. If omitted, the link is appended on a new line.</p>
+        <textarea id="prompt-template" rows="4" spellcheck="true"></textarea>
+        <div class="preview">
+          <span class="preview-label">Preview:</span>
+          <span id="prompt-preview"></span>
+        </div>
+      </section>
+
+      <section class="card toggles">
+        <label class="toggle-row">
+          <input type="checkbox" id="auto-submit">
+          <span>
+            <strong>Auto-submit in Gemini</strong>
+            <small>Paste the prompt and automatically press Send.</small>
+          </span>
+        </label>
+
+        <label class="toggle-row">
+          <input type="checkbox" id="open-foreground">
+          <span>
+            <strong>Open Gemini tab in foreground</strong>
+            <small>Turn off to open recap tabs in the background.</small>
+          </span>
+        </label>
+
+        <label class="toggle-row">
+          <input type="checkbox" id="show-youtube-button">
+          <span>
+            <strong>Show "Recap" button on YouTube pages</strong>
+            <small>Adds a button next to Like/Share under the video player.</small>
+          </span>
+        </label>
+      </section>
+
+      <footer class="actions">
+        <button type="submit" class="btn-primary">Save settings</button>
+        <button type="button" id="reset-btn" class="btn-secondary">Reset to default</button>
+        <span id="status" role="status" aria-live="polite"></span>
+      </footer>
+    </form>
+
+    <p class="shortcut-note">
+      Keyboard shortcut: <code>Alt+Shift+G</code> (Option+Shift+G on macOS). Change it anytime in <code>chrome://extensions/shortcuts</code>.
+    </p>
+  </main>
+
+  <script src="../shared/core.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

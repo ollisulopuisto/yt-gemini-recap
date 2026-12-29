@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Backups and temporary files
+*~
+*.bak
+*.backup
+*.swp
+*.swo
+*.tmp
+*.orig
+*.rej
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Build / Release artifacts
+dist/
+*.zip

@@ -1,0 +1,17 @@
+{
+  "name": "yt-gemini-recap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome extension that opens Gemini and submits a YouTube video recap prompt.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "lint": "eslint extension tests",
+    "check": "npm run lint && npm test",
+    "build": "bash scripts/build.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^16.0.0"
+  }
+}
