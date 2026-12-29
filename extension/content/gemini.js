@@ -297,6 +297,7 @@
     }
 
     const marker = prompt.slice(0, 24);
+    const beforeLen = (input.textContent || '').length;
     const selection = window.getSelection();
     if (selection) {
       const range = document.createRange();
@@ -305,18 +306,33 @@
       selection.addRange(range);
     }
 
+    let execRet = null;
     try {
       document.execCommand('selectAll', false, null);
-      document.execCommand('insertText', false, prompt);
+      execRet = document.execCommand('insertText', false, prompt);
     } catch {
       // Fall through to synthetic paste if execCommand is unavailable.
     }
+
+    const afterExecLen = (input.textContent || '').length;
+    console.info('[YGR] insertPromptText after execCommand', {
+      promptLen: prompt.length,
+      beforeLen,
+      execRet,
+      afterExecLen,
+      hasMarker: (input.textContent || '').includes(marker),
+    });
 
     if ((input.textContent || '').includes(marker)) {
       return true;
     }
 
-    if (dispatchSyntheticPaste(input, prompt)) {
+    const pasteOk = dispatchSyntheticPaste(input, prompt);
+    console.info('[YGR] insertPromptText after paste', {
+      pasteOk,
+      afterPasteLen: (input.textContent || '').length,
+    });
+    if (pasteOk) {
       return true;
     }
 
@@ -326,6 +342,9 @@
     input.appendChild(p);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
+    console.info('[YGR] insertPromptText after domFallback', {
+      afterDomLen: (input.textContent || '').length,
+    });
 
     return (input.textContent || '').trim().length > 0;
   }
@@ -385,6 +404,11 @@
     if (!job || !job.prompt) {
       return;
     }
+    console.info('[YGR] runPendingJob start', {
+      version: chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?',
+      promptLen: job.prompt.length,
+      url: root.location.href,
+    });
 
     let input = await waitForElement(findPromptInput, 20000);
     if (!input) {
