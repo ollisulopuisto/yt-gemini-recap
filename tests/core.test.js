@@ -4,11 +4,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const core = require('../extension/shared/core.js');
 
-test('DEFAULT_PROMPT matches user bookmarklet phrasing with {url} placeholder', () => {
-  assert.equal(
-    core.DEFAULT_SETTINGS.promptTemplate,
-    'Summarize this video. Short summary for short videos with not a lot of content and a sturdier one for long videos with a lot of content: {url}'
-  );
+test('DEFAULT_PROMPT uses structured recap with separate Need to watch? section', () => {
+  const tmpl = core.DEFAULT_SETTINGS.promptTemplate;
+  assert.match(tmpl, /TL;DR/);
+  assert.match(tmpl, /Key points/);
+  assert.match(tmpl, /Bottom line/);
+  assert.match(tmpl, /Need to watch\?/);
+  assert.match(tmpl, /\{url\}/);
   assert.equal(core.DEFAULT_SETTINGS.autoSubmit, true);
   assert.equal(core.DEFAULT_SETTINGS.openInForeground, true);
   assert.equal(core.DEFAULT_SETTINGS.showYouTubeButton, true);
@@ -84,11 +86,10 @@ test('normalizeYouTubeUrl returns canonical watch URL or null', () => {
 });
 
 test('buildPrompt substitutes {url} placeholder', () => {
-  const prompt = core.buildPrompt('https://www.youtube.com/watch?v=uOhdiXRr-h8');
-  assert.equal(
-    prompt,
-    'Summarize this video. Short summary for short videos with not a lot of content and a sturdier one for long videos with a lot of content: https://www.youtube.com/watch?v=uOhdiXRr-h8'
-  );
+  const url = 'https://www.youtube.com/watch?v=uOhdiXRr-h8';
+  const prompt = core.buildPrompt(url);
+  assert.equal(prompt, core.DEFAULT_PROMPT_TEMPLATE.replace('{url}', url));
+  assert.ok(!prompt.includes('{url}'));
 });
 
 test('buildPrompt supports custom templates and appends URL if placeholder missing', () => {
@@ -102,7 +103,10 @@ test('buildPrompt supports custom templates and appends URL if placeholder missi
   );
   assert.equal(
     core.buildPrompt('https://www.youtube.com/watch?v=uOhdiXRr-h8', '   '),
-    'Summarize this video. Short summary for short videos with not a lot of content and a sturdier one for long videos with a lot of content: https://www.youtube.com/watch?v=uOhdiXRr-h8'
+    core.DEFAULT_PROMPT_TEMPLATE.replace(
+      '{url}',
+      'https://www.youtube.com/watch?v=uOhdiXRr-h8'
+    )
   );
 });
 

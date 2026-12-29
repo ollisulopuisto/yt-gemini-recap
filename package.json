@@ -1,6 +1,6 @@
 {
   "name": "yt-gemini-recap",
-  "version": "2026.12.29-5",
+  "version": "2026.12.29-6",
   "private": true,
   "description": "Chrome extension that opens Gemini and submits a YouTube video recap prompt.",
   "scripts": {

@@ -1,8 +1,17 @@
 (function (root) {
   'use strict';
 
-  const DEFAULT_PROMPT_TEMPLATE =
-    'Summarize this video. Short summary for short videos with not a lot of content and a sturdier one for long videos with a lot of content: {url}';
+  const DEFAULT_PROMPT_TEMPLATE = [
+    'Recap this video. Scale length to information density: a tight 2–4 bullet recap for short/light videos, or a structured breakdown for dense/long ones.',
+    '- **TL;DR** (1–2 sentences)',
+    '- **Key points** (concrete facts, arguments, names, numbers, and timestamps where helpful)',
+    '- **Bottom line** (main takeaway)',
+    'Skip intros, sponsor reads, and filler.',
+    '',
+    'Separately at the end, add a **Need to watch?** section assessing whether it is worth watching in full or if this recap covers it, and who should watch it.',
+    '',
+    '{url}',
+  ].join('\n');
 
   const DEFAULT_SETTINGS = Object.freeze({
     promptTemplate: DEFAULT_PROMPT_TEMPLATE,
