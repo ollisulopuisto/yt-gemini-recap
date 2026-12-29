@@ -40,3 +40,7 @@ Icons can be regenerated with:
 ```bash
 python3 scripts/generate_icons.py
 ```
+
+## Versioning
+
+Uses CalVer (`YYYY.M.D`, with optional `.N` for same-day rebuilds — no leading zeros, as required by Chrome's `manifest.json`).
