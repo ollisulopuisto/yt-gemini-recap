@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "YouTube Gemini Recap",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "One-click YouTube video recaps via Gemini in a new tab using your logged-in account.",
   "permissions": [
     "activeTab",

@@ -4,7 +4,7 @@ Chrome extension (Manifest V3) that replaces the manual bookmarklet copy/paste f
 
 ## Install in Chrome
 
-1. Download `yt-gemini-recap-v1.0.0.zip` from the latest **GitHub Release** and unzip it
+1. Download `yt-gemini-recap-v*.zip` from the latest **GitHub Release** and unzip it
    (or clone this repo and use the `extension/` folder directly).
 2. Open `chrome://extensions`
 3. Enable **Developer mode** (top right)

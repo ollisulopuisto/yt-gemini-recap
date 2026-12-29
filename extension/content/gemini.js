@@ -9,14 +9,32 @@
     'textarea[aria-label*="prompt" i]',
     'textarea',
   ];
+  const INPUT_CONTAINER_SELECTORS = [
+    'input-area-v2',
+    'input-container',
+    '.input-area-container',
+    '.input-area',
+    '.text-input-field',
+    'form',
+  ].join(', ');
   const SEND_SELECTORS = [
     'button.send-button',
+    '.send-button-container button',
+    'button.submit',
+    'button[aria-label*="Send message" i]',
+    'button[aria-label*="Send prompt" i]',
     'button[aria-label*="Send" i]',
     'button[aria-label*="Submit" i]',
     'button[aria-label*="Lähetä" i]',
     'button[data-testid*="send" i]',
   ];
-  const SEND_ICON_SELECTOR = 'mat-icon[fonticon="send"], mat-icon[data-mat-icon-name="send"]';
+  const SEND_ICON_NAMES = new Set([
+    'send',
+    'arrow_upward',
+    'arrow_forward',
+    'send_spark',
+  ]);
+  const EXCLUDED_LABEL_RE = /feedback|palaute/i;
   const TOAST_ID = 'yt-gemini-recap-toast';
 
   function findPromptInput(doc) {
@@ -32,21 +50,94 @@
     return null;
   }
 
-  function findSendButton(doc) {
-    if (!doc) {
-      return null;
+  function queryAll(scope, selector) {
+    if (!scope) {
+      return [];
     }
+    if (typeof scope.querySelectorAll === 'function') {
+      return Array.from(scope.querySelectorAll(selector));
+    }
+    if (typeof scope.querySelector === 'function') {
+      const single = scope.querySelector(selector);
+      return single ? [single] : [];
+    }
+    return [];
+  }
+
+  function isButtonVisible(btn) {
+    if (!btn || btn.hidden) {
+      return false;
+    }
+    if (typeof btn.getBoundingClientRect === 'function') {
+      const rect = btn.getBoundingClientRect();
+      if (rect && rect.width === 0 && rect.height === 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function isUsableSendButton(btn) {
+    if (!isButtonEnabled(btn) || !isButtonVisible(btn)) {
+      return false;
+    }
+    const label =
+      typeof btn.getAttribute === 'function' ? btn.getAttribute('aria-label') || '' : '';
+    return !EXCLUDED_LABEL_RE.test(label);
+  }
+
+  function findSendButtonInScope(scope) {
     for (const selector of SEND_SELECTORS) {
-      const btn = doc.querySelector(selector);
-      if (btn) {
+      for (const btn of queryAll(scope, selector)) {
+        if (isUsableSendButton(btn)) {
+          return btn;
+        }
+      }
+    }
+    for (const icon of queryAll(scope, 'mat-icon')) {
+      const fontIcon =
+        typeof icon.getAttribute === 'function' ? icon.getAttribute('fonticon') : null;
+      const matName =
+        typeof icon.getAttribute === 'function'
+          ? icon.getAttribute('data-mat-icon-name')
+          : null;
+      const textName = typeof icon.textContent === 'string' ? icon.textContent.trim() : '';
+      const iconName = (fontIcon || matName || textName).toLowerCase();
+      if (!SEND_ICON_NAMES.has(iconName) || typeof icon.closest !== 'function') {
+        continue;
+      }
+      const btn = icon.closest('button');
+      if (isUsableSendButton(btn)) {
         return btn;
       }
     }
-    const icon = doc.querySelector(SEND_ICON_SELECTOR);
-    if (icon && typeof icon.closest === 'function') {
-      return icon.closest('button');
-    }
     return null;
+  }
+
+  function findSendButton(doc, input) {
+    if (!doc) {
+      return null;
+    }
+    if (input && typeof input.closest === 'function') {
+      const container = input.closest(INPUT_CONTAINER_SELECTORS);
+      if (container) {
+        const localBtn = findSendButtonInScope(container);
+        if (localBtn) {
+          return localBtn;
+        }
+      }
+    }
+    return findSendButtonInScope(doc);
+  }
+
+  function isPromptInputEmpty(input) {
+    if (!input) {
+      return true;
+    }
+    if (input.tagName === 'TEXTAREA' || input.tagName === 'INPUT') {
+      return (input.value || '').trim().length === 0;
+    }
+    return (input.textContent || '').trim().length === 0;
   }
 
   function isButtonEnabled(btn) {
@@ -234,18 +325,28 @@
   }
 
   async function submitPrompt(input) {
-    const sendBtn = await waitForElement((doc) => {
-      const btn = findSendButton(doc);
-      return isButtonEnabled(btn) ? btn : null;
-    }, 5000);
+    let sendBtn = findSendButton(document, input);
+    if (!sendBtn) {
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      sendBtn = await waitForElement((doc) => findSendButton(doc, input), 6000);
+    }
 
     if (sendBtn) {
       sendBtn.click();
-      return true;
+      await new Promise((r) => setTimeout(r, 700));
+      if (isPromptInputEmpty(input)) {
+        return true;
+      }
     }
 
     pressEnter(input);
-    return true;
+    await new Promise((r) => setTimeout(r, 700));
+    if (isPromptInputEmpty(input)) {
+      return true;
+    }
+
+    console.warn('[YouTube Gemini Recap] Could not confirm auto-submit; prompt left in input.');
+    return false;
   }
 
   async function runPendingJob() {
@@ -285,9 +386,13 @@
       return;
     }
 
-    await new Promise((r) => setTimeout(r, 150));
-    await submitPrompt(input);
-    showToast('YouTube recap prompt sent to Gemini.');
+    await new Promise((r) => setTimeout(r, 200));
+    const submitted = await submitPrompt(input);
+    if (submitted) {
+      showToast('YouTube recap prompt sent to Gemini.');
+    } else {
+      showToast('Prompt pasted — click Send or press Enter.');
+    }
   }
 
   const helpers = {
@@ -296,6 +401,7 @@
     findPromptInput,
     findSendButton,
     isButtonEnabled,
+    isPromptInputEmpty,
   };
   root.YT_GEMINI_RECAP_GEMINI = helpers;
 
