@@ -274,7 +274,10 @@ test('insertPromptText falls back to paragraph DOM node when execCommand and pas
   const h = loadGeminiHelpers();
   const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
   assert.equal(h.insertPromptText(editor, prompt), true);
-  assert.ok(dispatched.some((ev) => ev.type === 'input'));
+  const inputEvent = dispatched.find((ev) => ev.type === 'input');
+  assert.ok(inputEvent);
+  assert.equal(inputEvent.data, undefined);
+  assert.equal(inputEvent.inputType, undefined);
   assert.equal(editor.textContent, prompt);
 });
 

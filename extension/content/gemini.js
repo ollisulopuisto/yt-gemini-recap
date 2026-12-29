@@ -324,14 +324,7 @@
     const p = document.createElement('p');
     p.textContent = prompt;
     input.appendChild(p);
-    input.dispatchEvent(
-      new InputEvent('input', {
-        bubbles: true,
-        cancelable: true,
-        inputType: 'insertText',
-        data: prompt,
-      })
-    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
 
     return (input.textContent || '').trim().length > 0;
