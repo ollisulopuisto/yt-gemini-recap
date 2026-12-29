@@ -237,60 +237,15 @@ test('insertPromptText uses execCommand first when it succeeds', () => {
   assert.ok(commands.some((c) => c.cmd === 'insertText'));
 });
 
-test('insertPromptText falls back to synthetic paste event when execCommand fails', () => {
+test('insertPromptText never dispatches synthetic paste even if execCommand is async', () => {
   const dispatched = [];
   const editor = {
     tagName: 'DIV',
     textContent: '',
     focus: () => {},
-    appendChild: (node) => { editor.textContent += node.textContent; },
+    appendChild: () => {},
     dispatchEvent: (ev) => {
       dispatched.push(ev);
-      if (ev.type === 'paste' && ev.clipboardData) {
-        editor.textContent = ev.clipboardData.getData('text/plain');
-      }
-      return true;
-    },
-  };
-  const h = loadGeminiHelpers();
-  const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
-  assert.equal(h.insertPromptText(editor, prompt), true);
-  assert.ok(dispatched.some((ev) => ev.type === 'paste'));
-  assert.equal(editor.textContent, prompt);
-});
-
-test('insertPromptText falls back to paragraph DOM node when execCommand and paste fail', () => {
-  const dispatched = [];
-  const editor = {
-    tagName: 'DIV',
-    textContent: '',
-    focus: () => {},
-    appendChild: (node) => { editor.textContent += node.textContent; },
-    dispatchEvent: (ev) => {
-      dispatched.push(ev);
-      return true;
-    },
-  };
-  const h = loadGeminiHelpers();
-  const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
-  assert.equal(h.insertPromptText(editor, prompt), true);
-  const inputEvent = dispatched.find((ev) => ev.type === 'input');
-  assert.ok(inputEvent);
-  assert.equal(inputEvent.data, undefined);
-  assert.equal(inputEvent.inputType, undefined);
-  assert.equal(editor.textContent, prompt);
-});
-
-test('insertPromptText does not double-insert when execCommand writes text but returns false', () => {
-  let pasteCalls = 0;
-  let appendCalls = 0;
-  const editor = {
-    tagName: 'DIV',
-    textContent: '',
-    focus: () => {},
-    appendChild: () => { appendCalls += 1; },
-    dispatchEvent: (ev) => {
-      if (ev.type === 'paste') pasteCalls += 1;
       return true;
     },
   };
@@ -300,39 +255,34 @@ test('insertPromptText does not double-insert when execCommand writes text but r
       addEventListener: () => {},
       querySelector: () => null,
       querySelectorAll: () => [],
-      execCommand: (cmd, _ui, val) => {
-        if (cmd === 'insertText') {
-          editor.textContent = val;
-        }
-        return false;
-      },
+      execCommand: () => false,
       createElement: (tag) => ({ tagName: tag.toUpperCase(), textContent: '' }),
       createRange: () => ({ selectNodeContents: () => {} }),
     },
   });
-
   const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
-  assert.equal(h.insertPromptText(editor, prompt), true);
-  assert.equal(pasteCalls, 0);
-  assert.equal(appendCalls, 0);
+  h.insertPromptText(editor, prompt);
+  assert.equal(dispatched.some((ev) => ev.type === 'paste'), false);
 });
 
-test('insertPromptText does not append fallback <p> when paste event is defaultPrevented', () => {
-  let appendCalls = 0;
+test('insertPromptViaDomFallback writes paragraph and dispatches plain input event', () => {
+  const dispatched = [];
   const editor = {
     tagName: 'DIV',
     textContent: '',
     focus: () => {},
-    appendChild: () => { appendCalls += 1; },
+    appendChild: (node) => { editor.textContent += node.textContent; },
     dispatchEvent: (ev) => {
-      if (ev.type === 'paste') {
-        ev.defaultPrevented = true;
-      }
-      return !ev.defaultPrevented;
+      dispatched.push(ev);
+      return true;
     },
   };
   const h = loadGeminiHelpers();
   const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
-  assert.equal(h.insertPromptText(editor, prompt), true);
-  assert.equal(appendCalls, 0);
+  assert.equal(h.insertPromptViaDomFallback(editor, prompt), true);
+  const inputEvent = dispatched.find((ev) => ev.type === 'input');
+  assert.ok(inputEvent);
+  assert.equal(inputEvent.data, undefined);
+  assert.equal(inputEvent.inputType, undefined);
+  assert.equal(editor.textContent, prompt);
 });

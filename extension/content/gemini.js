@@ -258,26 +258,6 @@
     });
   }
 
-  function dispatchSyntheticPaste(input, prompt) {
-    let pasteEvent;
-    try {
-      const dt = new DataTransfer();
-      dt.setData('text/plain', prompt);
-      pasteEvent = new ClipboardEvent('paste', {
-        bubbles: true,
-        cancelable: true,
-        clipboardData: dt,
-      });
-      input.dispatchEvent(pasteEvent);
-    } catch {
-      return false;
-    }
-    return (
-      Boolean(pasteEvent && pasteEvent.defaultPrevented) ||
-      (input.textContent || '').includes(prompt.slice(0, 24))
-    );
-  }
-
   function insertPromptText(input, prompt) {
     input.focus();
 
@@ -296,8 +276,6 @@
       return true;
     }
 
-    const marker = prompt.slice(0, 24);
-    const beforeLen = (input.textContent || '').length;
     const selection = window.getSelection();
     if (selection) {
       const range = document.createRange();
@@ -306,46 +284,23 @@
       selection.addRange(range);
     }
 
-    let execRet = null;
     try {
       document.execCommand('selectAll', false, null);
-      execRet = document.execCommand('insertText', false, prompt);
+      document.execCommand('insertText', false, prompt);
+      return true;
     } catch {
-      // Fall through to synthetic paste if execCommand is unavailable.
+      return false;
     }
+  }
 
-    const afterExecLen = (input.textContent || '').length;
-    console.info('[YGR] insertPromptText after execCommand', {
-      promptLen: prompt.length,
-      beforeLen,
-      execRet,
-      afterExecLen,
-      hasMarker: (input.textContent || '').includes(marker),
-    });
-
-    if ((input.textContent || '').includes(marker)) {
-      return true;
-    }
-
-    const pasteOk = dispatchSyntheticPaste(input, prompt);
-    console.info('[YGR] insertPromptText after paste', {
-      pasteOk,
-      afterPasteLen: (input.textContent || '').length,
-    });
-    if (pasteOk) {
-      return true;
-    }
-
+  function insertPromptViaDomFallback(input, prompt) {
+    input.focus();
     input.textContent = '';
     const p = document.createElement('p');
     p.textContent = prompt;
     input.appendChild(p);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
-    console.info('[YGR] insertPromptText after domFallback', {
-      afterDomLen: (input.textContent || '').length,
-    });
-
     return (input.textContent || '').trim().length > 0;
   }
 
@@ -404,11 +359,6 @@
     if (!job || !job.prompt) {
       return;
     }
-    console.info('[YGR] runPendingJob start', {
-      version: chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?',
-      promptLen: job.prompt.length,
-      url: root.location.href,
-    });
 
     let input = await waitForElement(findPromptInput, 20000);
     if (!input) {
@@ -420,21 +370,29 @@
     }
 
     let ok = false;
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const liveInput = findPromptInput(document) || input;
       input = liveInput;
       if (!isPromptInputEmpty(liveInput)) {
         ok = true;
         break;
       }
-      if (insertPromptText(liveInput, job.prompt)) {
-        await new Promise((r) => setTimeout(r, 200));
-        if (!isPromptInputEmpty(liveInput)) {
-          ok = true;
-          break;
-        }
+      insertPromptText(liveInput, job.prompt);
+      await new Promise((r) => setTimeout(r, 300));
+      if (!isPromptInputEmpty(liveInput)) {
+        ok = true;
+        break;
       }
-      await new Promise((r) => setTimeout(r, 400));
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    if (!ok) {
+      const liveInput = findPromptInput(document) || input;
+      input = liveInput;
+      if (isPromptInputEmpty(liveInput)) {
+        insertPromptViaDomFallback(liveInput, job.prompt);
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      ok = !isPromptInputEmpty(liveInput);
     }
     if (!ok) {
       console.warn('[YouTube Gemini Recap] Failed to keep prompt in editor:', {
@@ -467,6 +425,7 @@
     findPromptInput,
     findSendButton,
     insertPromptText,
+    insertPromptViaDomFallback,
     isButtonEnabled,
     isPromptInputEmpty,
   };
