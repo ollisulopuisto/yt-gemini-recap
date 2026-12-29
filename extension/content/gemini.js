@@ -259,10 +259,11 @@
   }
 
   function dispatchSyntheticPaste(input, prompt) {
+    let pasteEvent;
     try {
       const dt = new DataTransfer();
       dt.setData('text/plain', prompt);
-      const pasteEvent = new ClipboardEvent('paste', {
+      pasteEvent = new ClipboardEvent('paste', {
         bubbles: true,
         cancelable: true,
         clipboardData: dt,
@@ -271,7 +272,10 @@
     } catch {
       return false;
     }
-    return (input.textContent || '').includes(prompt.slice(0, 24));
+    return (
+      Boolean(pasteEvent && pasteEvent.defaultPrevented) ||
+      (input.textContent || '').includes(prompt.slice(0, 24))
+    );
   }
 
   function insertPromptText(input, prompt) {
@@ -301,15 +305,14 @@
       selection.addRange(range);
     }
 
-    let inserted = false;
     try {
       document.execCommand('selectAll', false, null);
-      inserted = document.execCommand('insertText', false, prompt);
+      document.execCommand('insertText', false, prompt);
     } catch {
-      inserted = false;
+      // Fall through to synthetic paste if execCommand is unavailable.
     }
 
-    if (inserted && (input.textContent || '').includes(marker)) {
+    if ((input.textContent || '').includes(marker)) {
       return true;
     }
 
@@ -403,8 +406,12 @@
     for (let attempt = 0; attempt < 5; attempt++) {
       const liveInput = findPromptInput(document) || input;
       input = liveInput;
+      if (!isPromptInputEmpty(liveInput)) {
+        ok = true;
+        break;
+      }
       if (insertPromptText(liveInput, job.prompt)) {
-        await new Promise((r) => setTimeout(r, 150));
+        await new Promise((r) => setTimeout(r, 200));
         if (!isPromptInputEmpty(liveInput)) {
           ok = true;
           break;

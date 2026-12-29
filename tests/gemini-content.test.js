@@ -277,3 +277,59 @@ test('insertPromptText falls back to paragraph DOM node when execCommand and pas
   assert.ok(dispatched.some((ev) => ev.type === 'input'));
   assert.equal(editor.textContent, prompt);
 });
+
+test('insertPromptText does not double-insert when execCommand writes text but returns false', () => {
+  let pasteCalls = 0;
+  let appendCalls = 0;
+  const editor = {
+    tagName: 'DIV',
+    textContent: '',
+    focus: () => {},
+    appendChild: () => { appendCalls += 1; },
+    dispatchEvent: (ev) => {
+      if (ev.type === 'paste') pasteCalls += 1;
+      return true;
+    },
+  };
+  const h = loadGeminiHelpers({
+    document: {
+      readyState: 'complete',
+      addEventListener: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      execCommand: (cmd, _ui, val) => {
+        if (cmd === 'insertText') {
+          editor.textContent = val;
+        }
+        return false;
+      },
+      createElement: (tag) => ({ tagName: tag.toUpperCase(), textContent: '' }),
+      createRange: () => ({ selectNodeContents: () => {} }),
+    },
+  });
+
+  const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
+  assert.equal(h.insertPromptText(editor, prompt), true);
+  assert.equal(pasteCalls, 0);
+  assert.equal(appendCalls, 0);
+});
+
+test('insertPromptText does not append fallback <p> when paste event is defaultPrevented', () => {
+  let appendCalls = 0;
+  const editor = {
+    tagName: 'DIV',
+    textContent: '',
+    focus: () => {},
+    appendChild: () => { appendCalls += 1; },
+    dispatchEvent: (ev) => {
+      if (ev.type === 'paste') {
+        ev.defaultPrevented = true;
+      }
+      return !ev.defaultPrevented;
+    },
+  };
+  const h = loadGeminiHelpers();
+  const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
+  assert.equal(h.insertPromptText(editor, prompt), true);
+  assert.equal(appendCalls, 0);
+});
