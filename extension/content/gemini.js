@@ -42,9 +42,10 @@
       return null;
     }
     for (const selector of INPUT_SELECTORS) {
-      const el = doc.querySelector(selector);
-      if (el) {
-        return el;
+      for (const el of queryAll(doc, selector)) {
+        if (isButtonVisible(el)) {
+          return el;
+        }
       }
     }
     return null;
@@ -257,6 +258,22 @@
     });
   }
 
+  function dispatchSyntheticPaste(input, prompt) {
+    try {
+      const dt = new DataTransfer();
+      dt.setData('text/plain', prompt);
+      const pasteEvent = new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      });
+      input.dispatchEvent(pasteEvent);
+    } catch {
+      return false;
+    }
+    return (input.textContent || '').includes(prompt.slice(0, 24));
+  }
+
   function insertPromptText(input, prompt) {
     input.focus();
 
@@ -275,6 +292,7 @@
       return true;
     }
 
+    const marker = prompt.slice(0, 24);
     const selection = window.getSelection();
     if (selection) {
       const range = document.createRange();
@@ -285,27 +303,33 @@
 
     let inserted = false;
     try {
+      document.execCommand('selectAll', false, null);
       inserted = document.execCommand('insertText', false, prompt);
     } catch {
       inserted = false;
     }
 
-    const currentText = input.textContent || '';
-    if (!inserted || !currentText.includes(prompt.slice(0, 24))) {
-      input.textContent = '';
-      const p = document.createElement('p');
-      p.textContent = prompt;
-      input.appendChild(p);
-      input.dispatchEvent(
-        new InputEvent('input', {
-          bubbles: true,
-          cancelable: true,
-          inputType: 'insertText',
-          data: prompt,
-        })
-      );
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+    if (inserted && (input.textContent || '').includes(marker)) {
+      return true;
     }
+
+    if (dispatchSyntheticPaste(input, prompt)) {
+      return true;
+    }
+
+    input.textContent = '';
+    const p = document.createElement('p');
+    p.textContent = prompt;
+    input.appendChild(p);
+    input.dispatchEvent(
+      new InputEvent('input', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: prompt,
+      })
+    );
+    input.dispatchEvent(new Event('change', { bubbles: true }));
 
     return (input.textContent || '').trim().length > 0;
   }
@@ -366,7 +390,7 @@
       return;
     }
 
-    const input = await waitForElement(findPromptInput, 20000);
+    let input = await waitForElement(findPromptInput, 20000);
     if (!input) {
       showToast(
         'Could not find Gemini prompt box. Sign in or copy the prompt:',
@@ -375,8 +399,26 @@
       return;
     }
 
-    const ok = insertPromptText(input, job.prompt);
+    let ok = false;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const liveInput = findPromptInput(document) || input;
+      input = liveInput;
+      if (insertPromptText(liveInput, job.prompt)) {
+        await new Promise((r) => setTimeout(r, 150));
+        if (!isPromptInputEmpty(liveInput)) {
+          ok = true;
+          break;
+        }
+      }
+      await new Promise((r) => setTimeout(r, 400));
+    }
     if (!ok) {
+      console.warn('[YouTube Gemini Recap] Failed to keep prompt in editor:', {
+        tagName: input && input.tagName,
+        className: input && input.className,
+        isConnected: input && input.isConnected,
+        contentEditable: input && input.contentEditable,
+      });
       showToast('Could not paste prompt into Gemini. Copy it here:', job.prompt);
       return;
     }
@@ -400,6 +442,7 @@
     SEND_SELECTORS,
     findPromptInput,
     findSendButton,
+    insertPromptText,
     isButtonEnabled,
     isPromptInputEmpty,
   };

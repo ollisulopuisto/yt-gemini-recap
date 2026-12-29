@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
 
-function loadGeminiHelpers() {
+function loadGeminiHelpers(overrides = {}) {
   const coreSrc = fs.readFileSync(
     path.join(__dirname, '../extension/shared/core.js'),
     'utf8'
@@ -24,12 +24,27 @@ function loadGeminiHelpers() {
       addEventListener: () => {},
       querySelector: () => null,
       querySelectorAll: () => [],
+      execCommand: () => false,
+      createElement: (tag) => ({ tagName: tag.toUpperCase(), textContent: '' }),
+      createRange: () => ({ selectNodeContents: () => {} }),
     },
-    window: { location: { href: 'https://example.com/' } },
+    window: {
+      location: { href: 'https://example.com/' },
+      getSelection: () => null,
+    },
+    Event: class Event { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    InputEvent: class InputEvent { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    ClipboardEvent: class ClipboardEvent { constructor(type, init) { this.type = type; Object.assign(this, init); } },
+    DataTransfer: class DataTransfer {
+      constructor() { this.data = {}; }
+      setData(k, v) { this.data[k] = v; }
+      getData(k) { return this.data[k] || ''; }
+    },
     console,
     setTimeout,
     clearTimeout,
     URL,
+    ...overrides,
   };
   context.globalThis = context;
   vm.createContext(context);
@@ -168,11 +183,97 @@ test('isPromptInputEmpty detects empty vs populated editor', () => {
   assert.equal(h.isPromptInputEmpty({ tagName: 'TEXTAREA', value: 'hi' }), false);
 });
 
-test('findPromptInput matches Gemini rich editor selectors', () => {
+test('findPromptInput matches Gemini rich editor selectors and skips hidden editors', () => {
   const h = loadGeminiHelpers();
-  const editor = { tagName: 'DIV', isContentEditable: true };
-  const fakeDoc = {
-    querySelector: (sel) => (sel === 'rich-textarea .ql-editor[contenteditable="true"]' ? editor : null),
+  const hiddenEditor = {
+    tagName: 'DIV',
+    isContentEditable: true,
+    hidden: true,
+    getBoundingClientRect: () => ({ width: 0, height: 0 }),
   };
-  assert.equal(h.findPromptInput(fakeDoc), editor);
+  const visibleEditor = {
+    tagName: 'DIV',
+    isContentEditable: true,
+    hidden: false,
+    getBoundingClientRect: () => ({ width: 500, height: 48 }),
+  };
+  const fakeDoc = makeFakeRoot({
+    'rich-textarea .ql-editor[contenteditable="true"]': [hiddenEditor, visibleEditor],
+  });
+  assert.equal(h.findPromptInput(fakeDoc), visibleEditor);
+});
+
+test('insertPromptText uses execCommand first when it succeeds', () => {
+  const commands = [];
+  const editor = {
+    tagName: 'DIV',
+    textContent: '',
+    focus: () => {},
+    appendChild: () => {},
+    dispatchEvent: () => true,
+  };
+  const h = loadGeminiHelpers({
+    document: {
+      readyState: 'complete',
+      addEventListener: () => {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      execCommand: (cmd, _ui, val) => {
+        commands.push({ cmd, val });
+        if (cmd === 'insertText') {
+          editor.textContent = val;
+          return true;
+        }
+        return true;
+      },
+      createElement: (tag) => ({ tagName: tag.toUpperCase(), textContent: '' }),
+      createRange: () => ({ selectNodeContents: () => {} }),
+    },
+  });
+
+  const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
+  assert.equal(h.insertPromptText(editor, prompt), true);
+  assert.equal(editor.textContent, prompt);
+  assert.ok(commands.some((c) => c.cmd === 'insertText'));
+});
+
+test('insertPromptText falls back to synthetic paste event when execCommand fails', () => {
+  const dispatched = [];
+  const editor = {
+    tagName: 'DIV',
+    textContent: '',
+    focus: () => {},
+    appendChild: (node) => { editor.textContent += node.textContent; },
+    dispatchEvent: (ev) => {
+      dispatched.push(ev);
+      if (ev.type === 'paste' && ev.clipboardData) {
+        editor.textContent = ev.clipboardData.getData('text/plain');
+      }
+      return true;
+    },
+  };
+  const h = loadGeminiHelpers();
+  const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
+  assert.equal(h.insertPromptText(editor, prompt), true);
+  assert.ok(dispatched.some((ev) => ev.type === 'paste'));
+  assert.equal(editor.textContent, prompt);
+});
+
+test('insertPromptText falls back to paragraph DOM node when execCommand and paste fail', () => {
+  const dispatched = [];
+  const editor = {
+    tagName: 'DIV',
+    textContent: '',
+    focus: () => {},
+    appendChild: (node) => { editor.textContent += node.textContent; },
+    dispatchEvent: (ev) => {
+      dispatched.push(ev);
+      return true;
+    },
+  };
+  const h = loadGeminiHelpers();
+  const prompt = 'Summarize this video: https://www.youtube.com/watch?v=uOhdiXRr-h8';
+  assert.equal(h.insertPromptText(editor, prompt), true);
+  assert.ok(dispatched.some((ev) => ev.type === 'input'));
+  assert.equal(editor.textContent, prompt);
 });
